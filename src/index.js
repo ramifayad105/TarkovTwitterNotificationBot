@@ -12,7 +12,7 @@ const client = new Client({
 // File to persist channel configs and last tweet ID per guild
 const DATA_FILE = path.join(__dirname, '..', 'data.json');
 
-const TWITTER_USERNAME = 'bstategames';
+const TWITTER_USERNAME = 'tarkov';
 
 // How often to check for new tweets (in milliseconds)
 // Free tier has limited requests, so poll every 10 minutes
@@ -37,63 +37,77 @@ function saveData(data) {
 
 let data = loadData();
 
-// --- Twitter API fetching via RapidAPI (Twitter154) ---
+// --- Twitter API fetching via TwitterAPI.io ---
 
 async function fetchLatestTweets() {
-  const apiKey = process.env.RAPIDAPI_KEY;
+  const apiKey = process.env.TWITTER_API_KEY;
   if (!apiKey) {
-    console.error('RAPIDAPI_KEY not set in .env file!');
+    console.error('TWITTER_API_KEY not set in .env file!');
     return [];
   }
 
+  console.log(`Using API key: ${apiKey.substring(0, 5)}...`);
+
   try {
-    const url = `https://twitter154.p.rapidapi.com/user/tweets?username=${TWITTER_USERNAME}&limit=5&include_replies=false&include_pinned=false`;
+    const url = `https://api.twitterapi.io/twitter/user/last_tweets?userName=${TWITTER_USERNAME}&includeReplies=false`;
 
     const response = await fetch(url, {
       method: 'GET',
       headers: {
-        'x-rapidapi-host': 'twitter154.p.rapidapi.com',
-        'x-rapidapi-key': apiKey,
+        'X-API-Key': apiKey,
       },
     });
 
     if (!response.ok) {
-      console.error(`Twitter API returned status ${response.status}: ${response.statusText}`);
+      const body = await response.text();
+      console.error(`TwitterAPI.io returned status ${response.status}: ${response.statusText}`);
+      console.error(`Response body: ${body.substring(0, 200)}`);
       return [];
     }
 
-    const data = await response.json();
-
-    // The API returns results in a "results" array
-    const tweets = data.results || data.tweets || [];
+    const responseData = await response.json();
+    console.log(`API status: ${responseData.status}`);
+    console.log(`data type: ${typeof responseData.data}, keys: ${responseData.data ? Object.keys(responseData.data).join(', ') : 'null'}`);
+    
+    // Find tweets array - could be in different places
+    let tweets = [];
+    if (Array.isArray(responseData.data)) {
+      tweets = responseData.data;
+    } else if (Array.isArray(responseData.tweets)) {
+      tweets = responseData.tweets;
+    } else if (responseData.data?.tweets && Array.isArray(responseData.data.tweets)) {
+      tweets = responseData.data.tweets;
+    } else if (responseData.data?.data && Array.isArray(responseData.data.data)) {
+      tweets = responseData.data.data;
+    }
+    
     return tweets;
   } catch (err) {
     console.error('Failed to fetch tweets:', err.message);
+    console.error('Error details:', err.stack || err);
     return [];
   }
 }
 
 function getTweetLink(tweet) {
-  // Build the x.com link from the tweet ID
-  const tweetId = tweet.tweet_id || tweet.id || tweet.rest_id;
+  if (tweet.url) return tweet.url;
+  const tweetId = tweet.id;
   if (tweetId) {
     return `https://x.com/${TWITTER_USERNAME}/status/${tweetId}`;
   }
-  return tweet.expanded_url || tweet.url || '';
+  return '';
 }
 
 function getTweetId(tweet) {
-  return tweet.tweet_id || tweet.id || tweet.rest_id || null;
+  return tweet.id || null;
 }
 
 function getTweetText(tweet) {
-  return tweet.text || tweet.full_text || tweet.content || 'New post from Battlestate Games';
+  return tweet.text || 'New post from Tarkov';
 }
 
 function getTweetDate(tweet) {
-  if (tweet.creation_date) return new Date(tweet.creation_date);
-  if (tweet.created_at) return new Date(tweet.created_at);
-  if (tweet.timestamp) return new Date(tweet.timestamp * 1000);
+  if (tweet.createdAt) return new Date(tweet.createdAt);
   return new Date();
 }
 
@@ -155,14 +169,14 @@ async function checkForNewTweets() {
 
       const embed = new EmbedBuilder()
         .setColor(0x1da1f2)
-        .setTitle('New BSG Tweet')
+        .setTitle('New Tarkov Tweet')
         .setDescription(description)
         .setURL(link)
         .setTimestamp(date)
         .setFooter({ text: `@${TWITTER_USERNAME}` });
 
       try {
-        await channel.send({ content: `🐦 **New tweet from Battlestate Games!**\n${link}`, embeds: [embed] });
+        await channel.send({ content: `🐦 **New tweet from Tarkov!**\n${link}`, embeds: [embed] });
         console.log(`Posted tweet ${getTweetId(tweet)} to guild ${guildId}`);
       } catch (err) {
         console.error(`Failed to send to channel in guild ${guildId}:`, err.message);
@@ -207,10 +221,14 @@ client.on('interactionCreate', async (interaction) => {
     data.guilds[interaction.guildId].channelId = channel.id;
     saveData(data);
 
-    return interaction.reply({
-      content: `✅ BSG tweet notifications will be posted in <#${channel.id}>`,
+    await interaction.reply({
+      content: `✅ Tarkov tweet notifications will be posted in <#${channel.id}>`,
       ephemeral: true,
     });
+
+    // Check for tweets immediately
+    checkForNewTweets();
+    return;
   }
 
   if (interaction.commandName === 'removechannel') {
