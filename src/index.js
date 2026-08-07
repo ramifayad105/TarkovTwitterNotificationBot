@@ -168,7 +168,7 @@ async function checkForNewTweets() {
         .setFooter({ text: `@${TWITTER_USERNAME}` });
 
       try {
-        await channel.send({ content: `🐦 **New tweet from Tarkov!**\n${link}`, embeds: [embed] });
+        await channel.send({ content: `<@&1089062675977347113> 🐦 **New tweet from Tarkov!**\n${link}`, embeds: [embed] });
         console.log(`Posted tweet ${getTweetId(tweet)} to guild ${guildId}`);
       } catch (err) {
         console.error(`Failed to send to channel in guild ${guildId}:`, err.message);
