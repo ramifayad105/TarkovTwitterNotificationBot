@@ -46,8 +46,6 @@ async function fetchLatestTweets() {
     return [];
   }
 
-  console.log(`Using API key: ${apiKey.substring(0, 5)}...`);
-
   try {
     const url = `https://api.twitterapi.io/twitter/user/last_tweets?userName=${TWITTER_USERNAME}&includeReplies=false`;
 
@@ -59,17 +57,13 @@ async function fetchLatestTweets() {
     });
 
     if (!response.ok) {
-      const body = await response.text();
       console.error(`TwitterAPI.io returned status ${response.status}: ${response.statusText}`);
-      console.error(`Response body: ${body.substring(0, 200)}`);
       return [];
     }
 
     const responseData = await response.json();
-    console.log(`API status: ${responseData.status}`);
-    console.log(`data type: ${typeof responseData.data}, keys: ${responseData.data ? Object.keys(responseData.data).join(', ') : 'null'}`);
     
-    // Find tweets array - could be in different places
+    // Tweets are in responseData.data.tweets
     let tweets = [];
     if (Array.isArray(responseData.data)) {
       tweets = responseData.data;
@@ -77,8 +71,6 @@ async function fetchLatestTweets() {
       tweets = responseData.tweets;
     } else if (responseData.data?.tweets && Array.isArray(responseData.data.tweets)) {
       tweets = responseData.data.tweets;
-    } else if (responseData.data?.data && Array.isArray(responseData.data.data)) {
-      tweets = responseData.data.data;
     }
     
     return tweets;
